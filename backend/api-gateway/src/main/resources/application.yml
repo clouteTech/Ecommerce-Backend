@@ -1,0 +1,504 @@
+server:
+  port: ${SERVER_PORT:8090}
+
+spring:
+  application:
+    name: api-gateway
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          globalcors:
+            cors-configurations:
+              '[/**]':
+                allowedOrigins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+                allowedMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+                allowedHeaders: [Authorization, Content-Type, X-Requested-With, X-Correlation-Id, Idempotency-Key, X-Guest-Session]
+                exposedHeaders: [X-Correlation-Id]
+                allowCredentials: true
+                maxAge: 3600
+          default-filters:
+            # Spoofed identity headers from clients are stripped here; the JWT filter re-adds trusted ones.
+            - RemoveRequestHeader=X-User-Id
+            - RemoveRequestHeader=X-User-Type
+            - RemoveRequestHeader=X-User-Roles
+          routes:
+            # NOTE: every route declares its own RequestRateLimiter; two limiters on one route would share one bucket.
+
+            # Strict limiter on credential endpoints (brute-force / OTP-guessing protection)
+            - id: identity-auth-sensitive
+              uri: ${IDENTITY_URL:http://localhost:8101}
+              order: -1
+              predicates:
+                - Path=/api/auth/login,/api/auth/register,/api/auth/verify-otp,/api/auth/forgot-password,/api/auth/reset-password,/api/auth/mfa/verify
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_AUTH_REPLENISH:5}
+                    redis-rate-limiter.burstCapacity: ${RATE_AUTH_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: identity
+              uri: ${IDENTITY_URL:http://localhost:8101}
+              predicates:
+                - Path=/api/auth/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: identity-users
+              uri: ${IDENTITY_URL:http://localhost:8101}
+              predicates:
+                - Path=/api/admin/users/**,/api/admin/users
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: authz-admin
+              uri: ${AUTHZ_URL:http://localhost:8102}
+              predicates:
+                - Path=/api/super-admin/roles/**,/api/super-admin/roles,/api/super-admin/permissions/**,/api/super-admin/permissions,/api/super-admin/role-assignments/**,/api/super-admin/role-assignments,/api/super-admin/policies/**,/api/super-admin/policies,/api/super-admin/permission-audit,/api/super-admin/users/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: authz-me
+              uri: ${AUTHZ_URL:http://localhost:8102}
+              predicates:
+                - Path=/api/authz/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: admin-service-super
+              uri: ${ADMIN_URL:http://localhost:8103}
+              predicates:
+                - Path=/api/super-admin/admins/**,/api/super-admin/admins
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: admin-service-me
+              uri: ${ADMIN_URL:http://localhost:8103}
+              predicates:
+                - Path=/api/admin/me
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: admin-service-invitations
+              uri: ${ADMIN_URL:http://localhost:8103}
+              predicates:
+                - Path=/api/invitations/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_AUTH_REPLENISH:5}
+                    redis-rate-limiter.burstCapacity: ${RATE_AUTH_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: inventory-service
+              uri: ${INVENTORY_URL:http://localhost:8106}
+              predicates:
+                - Path=/api/catalog/availability,/api/seller/inventory/**,/api/seller/inventory,/api/admin/inventory/**,/api/admin/inventory
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: pricing-service
+              uri: ${PRICING_URL:http://localhost:8119}
+              predicates:
+                - Path=/api/catalog/promotions,/api/admin/pricing/**,/api/seller/pricing/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: customer-service
+              uri: ${CUSTOMER_URL:http://localhost:8108}
+              predicates:
+                - Path=/api/customer/consents/**,/api/customer/consents,/api/admin/consents/**,/api/admin/consents,/api/customer/profile,/api/customer/preferences,/api/customer/activity,/api/customer/addresses/**,/api/customer/addresses,/api/customer/wishlist/**,/api/customer/wishlist,/api/admin/customers/**,/api/admin/customers
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: cart-service
+              uri: ${CART_URL:http://localhost:8109}
+              predicates:
+                - Path=/api/guest/cart/**,/api/guest/cart,/api/customer/cart/**,/api/customer/cart,/api/customer/checkout/**,/api/customer/checkout
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: order-service
+              uri: ${ORDER_URL:http://localhost:8110}
+              predicates:
+                - Path=/api/customer/orders/**,/api/customer/orders,/api/seller/orders/**,/api/seller/orders,/api/admin/orders/**,/api/admin/orders
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: payment-service
+              uri: ${PAYMENT_URL:http://localhost:8111}
+              predicates:
+                - Path=/api/customer/payments/**,/api/customer/payments,/api/payments/webhook,/api/admin/payments/**,/api/admin/payments
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: shipping-service
+              uri: ${SHIPPING_URL:http://localhost:8112}
+              predicates:
+                - Path=/api/track/**,/api/seller/shipments/**,/api/seller/shipments,/api/customer/shipments/**,/api/customer/shipments,/api/admin/shipments/**,/api/admin/shipments
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: returns-service
+              uri: ${RETURNS_URL:http://localhost:8113}
+              predicates:
+                - Path=/api/customer/returns/**,/api/customer/returns,/api/seller/returns/**,/api/seller/returns,/api/admin/returns/**,/api/admin/returns,/api/admin/refunds/**,/api/admin/refunds
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: settlement-service
+              uri: ${SETTLEMENT_URL:http://localhost:8114}
+              predicates:
+                - Path=/api/admin/finance/**,/api/seller/finance/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: notification-service
+              uri: ${NOTIFICATION_URL:http://localhost:8115}
+              predicates:
+                - Path=/api/notifications/**,/api/notifications,/api/admin/notifications/**,/api/admin/notifications
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: audit-service
+              uri: ${AUDIT_URL:http://localhost:8116}
+              predicates:
+                - Path=/api/admin/audit/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: search-service
+              uri: ${SEARCH_URL:http://localhost:8117}
+              predicates:
+                - Path=/api/search/**,/api/admin/search/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: config-service
+              uri: ${CONFIG_URL:http://localhost:8118}
+              predicates:
+                - Path=/api/config/**,/api/admin/config/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: guest-service
+              uri: ${GUEST_URL:http://localhost:8107}
+              predicates:
+                - Path=/api/guest/**,/api/admin/guest/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: loyalty-service
+              uri: ${LOYALTY_URL:http://localhost:8120}
+              predicates:
+                - Path=/api/customer/loyalty/**,/api/customer/loyalty,/api/admin/loyalty/**,/api/admin/loyalty
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: support-service
+              uri: ${SUPPORT_URL:http://localhost:8121}
+              predicates:
+                - Path=/api/customer/support/**,/api/customer/support,/api/seller/support/**,/api/seller/support,/api/admin/support/**,/api/admin/support,/api/content/**,/api/admin/content/**,/api/admin/content
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: analytics-service
+              uri: ${ANALYTICS_URL:http://localhost:8122}
+              predicates:
+                - Path=/api/admin/analytics/**,/api/seller/analytics/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: catalog-service
+              uri: ${CATALOG_URL:http://localhost:8105}
+              predicates:
+                - Path=/api/catalog/**,/api/customer/reviews/**,/api/customer/reviews,/api/admin/reviews/**,/api/admin/reviews,/api/seller/products/**,/api/seller/products,/api/admin/products/**,/api/admin/products,/api/admin/categories/**,/api/admin/categories,/api/admin/attributes/**,/api/admin/attributes
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: seller-service-seller
+              uri: ${SELLER_URL:http://localhost:8104}
+              predicates:
+                - Path=/api/seller/**
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            - id: seller-service-admin
+              uri: ${SELLER_URL:http://localhost:8104}
+              predicates:
+                - Path=/api/admin/sellers/**,/api/admin/sellers
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    redis-rate-limiter.replenishRate: ${RATE_DEFAULT_REPLENISH:20}
+                    redis-rate-limiter.burstCapacity: ${RATE_DEFAULT_BURST:40}
+                    key-resolver: "#{@ipKeyResolver}"
+            # OpenAPI documents of every service, aggregated in the gateway Swagger UI (/swagger-ui.html)
+            - id: identity-docs
+              uri: ${IDENTITY_URL:http://localhost:8101}
+              predicates:
+                - Path=/docs/identity/v3/api-docs
+              filters:
+                - RewritePath=/docs/identity/v3/api-docs, /v3/api-docs
+            - id: authorization-docs
+              uri: ${AUTHZ_URL:http://localhost:8102}
+              predicates:
+                - Path=/docs/authorization/v3/api-docs
+              filters:
+                - RewritePath=/docs/authorization/v3/api-docs, /v3/api-docs
+            - id: admin-docs
+              uri: ${ADMIN_URL:http://localhost:8103}
+              predicates:
+                - Path=/docs/admin/v3/api-docs
+              filters:
+                - RewritePath=/docs/admin/v3/api-docs, /v3/api-docs
+            - id: seller-docs
+              uri: ${SELLER_URL:http://localhost:8104}
+              predicates:
+                - Path=/docs/seller/v3/api-docs
+              filters:
+                - RewritePath=/docs/seller/v3/api-docs, /v3/api-docs
+            - id: catalog-docs
+              uri: ${CATALOG_URL:http://localhost:8105}
+              predicates:
+                - Path=/docs/catalog/v3/api-docs
+              filters:
+                - RewritePath=/docs/catalog/v3/api-docs, /v3/api-docs
+            - id: inventory-docs
+              uri: ${INVENTORY_URL:http://localhost:8106}
+              predicates:
+                - Path=/docs/inventory/v3/api-docs
+              filters:
+                - RewritePath=/docs/inventory/v3/api-docs, /v3/api-docs
+            - id: guest-docs
+              uri: ${GUEST_URL:http://localhost:8107}
+              predicates:
+                - Path=/docs/guest/v3/api-docs
+              filters:
+                - RewritePath=/docs/guest/v3/api-docs, /v3/api-docs
+            - id: customer-docs
+              uri: ${CUSTOMER_URL:http://localhost:8108}
+              predicates:
+                - Path=/docs/customer/v3/api-docs
+              filters:
+                - RewritePath=/docs/customer/v3/api-docs, /v3/api-docs
+            - id: cart-docs
+              uri: ${CART_URL:http://localhost:8109}
+              predicates:
+                - Path=/docs/cart/v3/api-docs
+              filters:
+                - RewritePath=/docs/cart/v3/api-docs, /v3/api-docs
+            - id: order-docs
+              uri: ${ORDER_URL:http://localhost:8110}
+              predicates:
+                - Path=/docs/order/v3/api-docs
+              filters:
+                - RewritePath=/docs/order/v3/api-docs, /v3/api-docs
+            - id: payment-docs
+              uri: ${PAYMENT_URL:http://localhost:8111}
+              predicates:
+                - Path=/docs/payment/v3/api-docs
+              filters:
+                - RewritePath=/docs/payment/v3/api-docs, /v3/api-docs
+            - id: shipping-docs
+              uri: ${SHIPPING_URL:http://localhost:8112}
+              predicates:
+                - Path=/docs/shipping/v3/api-docs
+              filters:
+                - RewritePath=/docs/shipping/v3/api-docs, /v3/api-docs
+            - id: returns-docs
+              uri: ${RETURNS_URL:http://localhost:8113}
+              predicates:
+                - Path=/docs/returns/v3/api-docs
+              filters:
+                - RewritePath=/docs/returns/v3/api-docs, /v3/api-docs
+            - id: settlement-docs
+              uri: ${SETTLEMENT_URL:http://localhost:8114}
+              predicates:
+                - Path=/docs/settlement/v3/api-docs
+              filters:
+                - RewritePath=/docs/settlement/v3/api-docs, /v3/api-docs
+            - id: notification-docs
+              uri: ${NOTIFICATION_URL:http://localhost:8115}
+              predicates:
+                - Path=/docs/notification/v3/api-docs
+              filters:
+                - RewritePath=/docs/notification/v3/api-docs, /v3/api-docs
+            - id: audit-docs
+              uri: ${AUDIT_URL:http://localhost:8116}
+              predicates:
+                - Path=/docs/audit/v3/api-docs
+              filters:
+                - RewritePath=/docs/audit/v3/api-docs, /v3/api-docs
+            - id: search-docs
+              uri: ${SEARCH_URL:http://localhost:8117}
+              predicates:
+                - Path=/docs/search/v3/api-docs
+              filters:
+                - RewritePath=/docs/search/v3/api-docs, /v3/api-docs
+            - id: platform-config-docs
+              uri: ${CONFIG_URL:http://localhost:8118}
+              predicates:
+                - Path=/docs/platform-config/v3/api-docs
+              filters:
+                - RewritePath=/docs/platform-config/v3/api-docs, /v3/api-docs
+            - id: pricing-docs
+              uri: ${PRICING_URL:http://localhost:8119}
+              predicates:
+                - Path=/docs/pricing/v3/api-docs
+              filters:
+                - RewritePath=/docs/pricing/v3/api-docs, /v3/api-docs
+            - id: loyalty-docs
+              uri: ${LOYALTY_URL:http://localhost:8120}
+              predicates:
+                - Path=/docs/loyalty/v3/api-docs
+              filters:
+                - RewritePath=/docs/loyalty/v3/api-docs, /v3/api-docs
+            - id: support-docs
+              uri: ${SUPPORT_URL:http://localhost:8121}
+              predicates:
+                - Path=/docs/support/v3/api-docs
+              filters:
+                - RewritePath=/docs/support/v3/api-docs, /v3/api-docs
+            - id: analytics-docs
+              uri: ${ANALYTICS_URL:http://localhost:8122}
+              predicates:
+                - Path=/docs/analytics/v3/api-docs
+              filters:
+                - RewritePath=/docs/analytics/v3/api-docs, /v3/api-docs
+
+app:
+  jwt-secret: ${JWT_SECRET}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+
+springdoc:
+  swagger-ui:
+    urls:
+      - name: identity-service
+        url: /docs/identity/v3/api-docs
+      - name: authorization-service
+        url: /docs/authorization/v3/api-docs
+      - name: admin-service
+        url: /docs/admin/v3/api-docs
+      - name: seller-service
+        url: /docs/seller/v3/api-docs
+      - name: catalog-service
+        url: /docs/catalog/v3/api-docs
+      - name: inventory-service
+        url: /docs/inventory/v3/api-docs
+      - name: guest-service
+        url: /docs/guest/v3/api-docs
+      - name: customer-service
+        url: /docs/customer/v3/api-docs
+      - name: cart-service
+        url: /docs/cart/v3/api-docs
+      - name: order-service
+        url: /docs/order/v3/api-docs
+      - name: payment-service
+        url: /docs/payment/v3/api-docs
+      - name: shipping-service
+        url: /docs/shipping/v3/api-docs
+      - name: returns-service
+        url: /docs/returns/v3/api-docs
+      - name: settlement-service
+        url: /docs/settlement/v3/api-docs
+      - name: notification-service
+        url: /docs/notification/v3/api-docs
+      - name: audit-service
+        url: /docs/audit/v3/api-docs
+      - name: search-service
+        url: /docs/search/v3/api-docs
+      - name: platform-config-service
+        url: /docs/platform-config/v3/api-docs
+      - name: pricing-service
+        url: /docs/pricing/v3/api-docs
+      - name: loyalty-service
+        url: /docs/loyalty/v3/api-docs
+      - name: support-service
+        url: /docs/support/v3/api-docs
+      - name: analytics-service
+        url: /docs/analytics/v3/api-docs

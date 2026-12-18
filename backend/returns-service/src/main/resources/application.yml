@@ -1,0 +1,36 @@
+server:
+  port: ${SERVER_PORT:8113}
+
+spring:
+  application:
+    name: returns-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/returns_refunds_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  order-url: ${ORDER_URL:http://localhost:8110}
+  payment-url: ${PAYMENT_URL:http://localhost:8111}
+  inventory-url: ${INVENTORY_URL:http://localhost:8106}
+  seller-url: ${SELLER_URL:http://localhost:8104}
+  return-window-days: 7
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -1,0 +1,42 @@
+server:
+  port: ${SERVER_PORT:8122}
+
+spring:
+  application:
+    name: analytics-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/analytics_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  order-url: ${ORDER_URL:http://localhost:8110}
+  pricing-url: ${PRICING_URL:http://localhost:8119}
+  customer-url: ${CUSTOMER_URL:http://localhost:8108}
+  seller-url: ${SELLER_URL:http://localhost:8104}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    redis:
+      enabled: false

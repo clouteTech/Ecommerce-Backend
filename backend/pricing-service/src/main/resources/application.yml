@@ -1,0 +1,33 @@
+server:
+  port: ${SERVER_PORT:8119}
+
+spring:
+  application:
+    name: pricing-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/pricing_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  seller-url: ${SELLER_URL:http://localhost:8104}
+  seed-enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

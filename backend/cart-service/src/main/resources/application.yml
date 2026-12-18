@@ -1,0 +1,49 @@
+server:
+  port: ${SERVER_PORT:8109}
+
+spring:
+  application:
+    name: cart-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/cart_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  catalog-url: ${CATALOG_URL:http://localhost:8105}
+  inventory-url: ${INVENTORY_URL:http://localhost:8106}
+  pricing-url: ${PRICING_URL:http://localhost:8119}
+  customer-url: ${CUSTOMER_URL:http://localhost:8108}
+  cart-ttl-days: 30
+  checkout-ttl-minutes: 30
+  max-qty-per-sku: 10
+  free-shipping-threshold: 999.00
+  shipping-fee-per-seller: 49.00
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    redis:
+      enabled: false

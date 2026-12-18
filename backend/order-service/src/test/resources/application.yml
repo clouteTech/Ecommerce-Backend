@@ -1,0 +1,20 @@
+# Test-only configuration: no real database, broker or downstream service is ever contacted.
+spring:
+  flyway:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+app:
+  jwt-secret: order-service-test-secret-0123456789abcdef
+  access-ttl-seconds: 900
+  internal-api-key: order-test-internal-key
+  authz-url: http://localhost:1
+  cart-url: http://localhost:1
+  inventory-url: http://localhost:1
+  pricing-url: http://localhost:1
+  payment-url: http://localhost:1
+  seller-url: http://localhost:1
+  tax-rate-percent: 18
+  unpaid-order-minutes: 35

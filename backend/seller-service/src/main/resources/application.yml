@@ -1,0 +1,45 @@
+server:
+  port: ${SERVER_PORT:8104}
+  tomcat:
+    max-swallow-size: 8MB
+
+spring:
+  application:
+    name: seller-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/seller_management_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  data-encryption-key: ${DATA_ENCRYPTION_KEY}
+  identity-url: ${IDENTITY_URL:http://localhost:8101}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  admin-url: ${ADMIN_URL:http://localhost:8103}
+  minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  minio-user: ${MINIO_ROOT_USER}
+  minio-password: ${MINIO_ROOT_PASSWORD}
+  kyc-bucket: seller-kyc
+  seed-enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

@@ -1,0 +1,1 @@
+{"name":"ops-tools","private":true,"type":"module","dependencies":{"mongodb":"^6.22.0"}}

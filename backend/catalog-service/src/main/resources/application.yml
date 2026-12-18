@@ -1,0 +1,38 @@
+server:
+  port: ${SERVER_PORT:8105}
+  tomcat:
+    max-swallow-size: 8MB
+
+spring:
+  application:
+    name: catalog-service
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017}
+      database: product_catalog_db
+      auto-index-creation: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  seller-url: ${SELLER_URL:http://localhost:8104}
+  admin-url: ${ADMIN_URL:http://localhost:8103}
+  pricing-url: ${PRICING_URL:http://localhost:8119}
+  order-url: ${ORDER_URL:http://localhost:8110}
+  minio-endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+  minio-user: ${MINIO_ROOT_USER}
+  minio-password: ${MINIO_ROOT_PASSWORD}
+  image-bucket: product-images
+  seed-enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

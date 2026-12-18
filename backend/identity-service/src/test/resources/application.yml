@@ -1,0 +1,8 @@
+# Test-only configuration: nothing here points at a real database, Redis, SMTP server or downstream service.
+spring:
+  flyway:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false

@@ -1,0 +1,53 @@
+server:
+  port: ${SERVER_PORT:8101}
+
+spring:
+  application:
+    name: identity-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/identity_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  refresh-ttl-days: 7
+  data-encryption-key: ${DATA_ENCRYPTION_KEY}
+  cookie-secure: ${COOKIE_SECURE:false}
+  login-max-attempts: 5
+  lock-minutes: 15
+  otp-ttl-minutes: 10
+  mail-from: no-reply@shop.local
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  internal-api-key: ${INTERNAL_API_KEY}
+  seed:
+    password: ${SEED_PASSWORD:}
+    totp-secret: ${SEED_TOTP_SECRET:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

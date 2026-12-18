@@ -1,0 +1,14 @@
+spring:
+  flyway:
+    enabled: false
+  jpa:
+    open-in-view: false
+app:
+  jwt-secret: payment-test-secret-0123456789abcdef-xyz
+  access-ttl-seconds: 900
+  internal-api-key: payment-internal-key-1234
+  authz-url: http://localhost:1
+  order-url: http://localhost:1
+  provider: LOCAL_TEST
+  webhook-secret: webhook-test-secret
+  max-attempts: 3

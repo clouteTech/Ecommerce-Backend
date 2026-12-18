@@ -1,0 +1,10 @@
+# Test-only configuration. Web tests need no database; the repository test starts PostgreSQL via Testcontainers.
+spring:
+  flyway:
+    enabled: false
+  jpa:
+    open-in-view: false
+app:
+  jwt-secret: authz-test-secret-0123456789abcdef-xyz
+  access-ttl-seconds: 900
+  internal-api-key: authz-internal-key-1234567

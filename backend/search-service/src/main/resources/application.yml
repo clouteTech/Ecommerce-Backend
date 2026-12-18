@@ -1,0 +1,26 @@
+server:
+  port: ${SERVER_PORT:8117}
+
+spring:
+  application:
+    name: search-service
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  catalog-url: ${CATALOG_URL:http://localhost:8105}
+  opensearch-url: ${OPENSEARCH_URL:http://localhost:9200}
+  index: products_search
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    elasticsearch:
+      enabled: false

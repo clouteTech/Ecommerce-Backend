@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>3.5.16</version>
+    <relativePath/>
+  </parent>
+
+  <groupId>com.shop</groupId>
+  <artifactId>shop-backend</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <name>shop-backend</name>
+
+  <properties>
+    <java.version>21</java.version>
+    <spring-cloud.version>2025.0.3</spring-cloud.version>
+    <jjwt.version>0.12.6</jjwt.version>
+    <springdoc.version>2.8.13</springdoc.version>
+    <jacoco.version>0.8.13</jacoco.version>
+  </properties>
+
+  <!-- Each service is an independent Maven project that can also be built from here. -->
+  <modules>
+    <module>common</module>
+    <module>identity-service</module>
+    <module>authorization-service</module>
+    <module>admin-service</module>
+    <module>seller-service</module>
+    <module>catalog-service</module>
+    <module>inventory-service</module>
+    <module>pricing-service</module>
+    <module>customer-service</module>
+    <module>cart-service</module>
+    <module>order-service</module>
+    <module>payment-service</module>
+    <module>shipping-service</module>
+    <module>returns-service</module>
+    <module>settlement-service</module>
+    <module>notification-service</module>
+    <module>search-service</module>
+    <module>audit-service</module>
+    <module>platform-config-service</module>
+    <module>guest-service</module>
+    <module>loyalty-service</module>
+    <module>support-service</module>
+    <module>analytics-service</module>
+    <module>api-gateway</module>
+  </modules>
+
+  <!-- Test-only dependencies shared by every module (versions managed by Spring Boot). -->
+  <dependencies>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-test</artifactId><scope>test</scope></dependency>
+    <!-- In-memory PostgreSQL-mode database: lets @DataJpaTest run without Docker. Real-PostgreSQL tests use Testcontainers. -->
+    <dependency><groupId>com.h2database</groupId><artifactId>h2</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution><id>prepare-agent</id><goals><goal>prepare-agent</goal></goals></execution>
+          <execution><id>report</id><phase>test</phase><goals><goal>report</goal></goals></execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.springframework.cloud</groupId>
+        <artifactId>spring-cloud-dependencies</artifactId>
+        <version>${spring-cloud.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.shop</groupId>
+        <artifactId>common</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-api</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-impl</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-jackson</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.springdoc</groupId>
+        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        <version>${springdoc.version}</version>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+</project>

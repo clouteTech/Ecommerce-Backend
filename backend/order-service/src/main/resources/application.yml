@@ -1,0 +1,39 @@
+server:
+  port: ${SERVER_PORT:8110}
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/order_db
+    username: ${POSTGRES_USER:postgres}
+    password: ${POSTGRES_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:4}
+      minimum-idle: 1
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  jwt-secret: ${JWT_SECRET}
+  access-ttl-seconds: 900
+  internal-api-key: ${INTERNAL_API_KEY}
+  authz-url: ${AUTHZ_URL:http://localhost:8102}
+  cart-url: ${CART_URL:http://localhost:8109}
+  inventory-url: ${INVENTORY_URL:http://localhost:8106}
+  pricing-url: ${PRICING_URL:http://localhost:8119}
+  payment-url: ${PAYMENT_URL:http://localhost:8111}
+  seller-url: ${SELLER_URL:http://localhost:8104}
+  # GST is already included in listed prices; the order records the tax component = total * rate / (100 + rate)
+  tax-rate-percent: 18
+  unpaid-order-minutes: 35
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
