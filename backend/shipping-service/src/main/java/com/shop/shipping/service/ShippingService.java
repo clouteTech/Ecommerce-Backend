@@ -30,9 +30,12 @@ public class ShippingService {
 
     private final CarrierRepository carriers; private final ShipmentRepository shipments; private final ItemRepository items; private final EventRepository events; private final AttemptRepository attempts;
     private final InternalClient authz, orders, seller; private final AppProps props; private final JdbcTemplate jdbc; private final TransactionTemplate tx;
+    private final com.shop.shipping.delivery.service.DeliverySnapshotService deliverySnapshots;
 
     public ShippingService(CarrierRepository carriers, ShipmentRepository shipments, ItemRepository items, EventRepository events, AttemptRepository attempts, @Qualifier("authzClient") InternalClient authz,
-                           @Qualifier("orderClient") InternalClient orders, @Qualifier("sellerClient") InternalClient seller, AppProps props, JdbcTemplate jdbc, TransactionTemplate tx) {
+                           @Qualifier("orderClient") InternalClient orders, @Qualifier("sellerClient") InternalClient seller, AppProps props, JdbcTemplate jdbc, TransactionTemplate tx,
+                           com.shop.shipping.delivery.service.DeliverySnapshotService deliverySnapshots) {
+        this.deliverySnapshots = deliverySnapshots;
         this.carriers = carriers; this.shipments = shipments; this.items = items; this.events = events; this.attempts = attempts; this.authz = authz; this.orders = orders; this.seller = seller; this.props = props; this.jdbc = jdbc; this.tx = tx;
     }
 
@@ -63,6 +66,9 @@ public class ShippingService {
         Carrier c = carriers.findByCodeAndActiveTrue(carrierCode.toUpperCase()).orElseThrow(() -> ApiException.badRequest("CARRIER_INVALID", "Choose an active carrier"));
         Shipment s = new Shipment(); s.setId(UUID.randomUUID()); s.setFulfilmentId(fulfilmentId); s.setOrderId(UUID.fromString(ful.get("orderId").asText())); s.setSellerId(sid); s.setCarrier(c.getCode());
         s.setTrackingNumber(c.getTrackingPrefix() + String.format("%010d", Math.abs(RNG.nextLong() % 10_000_000_000L))); s.setShippingCost(new BigDecimal(ful.get("shippingFee").asText())); s.setEstimatedDelivery(LocalDate.now().plusDays(c.getEstDays())); s.setOrderNumber(f.get("orderNumber").asText());
+        // the window promised at checkout (snapshot) replaces the carrier's generic estimate; orders without a snapshot keep the old rule
+        List<String> skus = new ArrayList<>(); for (JsonNode i : f.get("items")) skus.add(i.get("sku").asText());
+        deliverySnapshots.applyToShipment(s, skus);
         tx.executeWithoutResult(st -> {
             shipments.saveAndFlush(s);
             for (JsonNode i : f.get("items")) { Item it = new Item(); it.setId(UUID.randomUUID()); it.setShipmentId(s.getId()); it.setOrderItemId(UUID.fromString(i.get("id").asText())); it.setSku(i.get("sku").asText()); it.setTitle(i.get("title").asText()); it.setQuantity(i.get("quantity").asInt()); items.save(it); }

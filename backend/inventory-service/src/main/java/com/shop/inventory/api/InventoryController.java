@@ -18,7 +18,8 @@ public class InventoryController {
     public record ReceiveBody(@NotBlank @Pattern(regexp = "^[A-Za-z0-9-]{3,40}$") String sku, @Pattern(regexp = "^[A-Za-z0-9_-]{0,30}$") String warehouse, @Min(1) @Max(1_000_000) int quantity, @Size(max = 100) String reference) {}
     public record AdjustBody(@Min(-1_000_000) @Max(1_000_000) int delta, @NotBlank @Size(min = 3, max = 100) String reason) {}
     public record ThresholdBody(@Min(0) @Max(100_000) int threshold) {}
-    public record LineBody(@NotBlank String sku, @Min(1) @Max(1000) int quantity) {}
+    /** warehouses: optional preference order (nearest first, from shipping-service); stock elsewhere is still used when they cannot supply the line. */
+    public record LineBody(@NotBlank String sku, @Min(1) @Max(1000) int quantity, @Size(max = 20) List<@Pattern(regexp = "^[A-Za-z0-9_-]{1,30}$") String> warehouses) {}
     public record ReserveBody(@NotBlank @Size(max = 60) String orderRef, @NotEmpty @Size(max = 100) List<@Valid LineBody> lines, @Min(1) @Max(1440) Integer ttlMinutes) {}
     public record RefBody(@NotBlank @Size(max = 60) String orderRef) {}
     public record RestoreBody(@NotBlank String sku, @Min(1) int quantity, @NotBlank @Size(max = 100) String reference) {}
@@ -58,7 +59,7 @@ public class InventoryController {
 
     // ---- internal (cart / checkout / orders / shipping / returns) ----
     @PostMapping("/api/internal/inventory/reserve")
-    public List<Map<String, Object>> reserve(@Valid @RequestBody ReserveBody b) { return svc.reserve(b.orderRef(), b.lines().stream().map(l -> new InventoryService.Line(l.sku(), l.quantity())).toList(), b.ttlMinutes()); }
+    public List<Map<String, Object>> reserve(@Valid @RequestBody ReserveBody b) { return svc.reserve(b.orderRef(), b.lines().stream().map(l -> new InventoryService.Line(l.sku(), l.quantity(), l.warehouses())).toList(), b.ttlMinutes()); }
     @PostMapping("/api/internal/inventory/confirm") public Map<String, Integer> confirm(@Valid @RequestBody RefBody b) { return Map.of("confirmed", svc.confirm(b.orderRef())); }
     @PostMapping("/api/internal/inventory/release") public Map<String, Integer> release(@Valid @RequestBody RefBody b) { return Map.of("released", svc.release(b.orderRef(), "RELEASED")); }
     @PostMapping("/api/internal/inventory/commit") public Map<String, Integer> commit(@Valid @RequestBody RefBody b) { return Map.of("committed", svc.commit(b.orderRef())); }

@@ -1,9 +1,10 @@
 import { api } from './apiClient'
+import type { DeliveryEstimate } from './shippingApi'
 
 const d = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)
 export interface CartLine { itemId: string; sku: string; productId: string; productTitle: string; sellerId: string; imageId?: string | null; attributes: Record<string, string>; quantity: number; unitPrice: number; priceAtAdd: number; promoDiscountPerUnit: number; promotionName?: string | null; couponShare: number; lineTotal: number; available: number; problems: string[] }
 export interface Cart { cartId: string; lines: CartLine[]; subtotal: number; promotionDiscount: number; couponDiscount: number; shipping: number; total: number; couponCode?: string | null; couponMessage?: string | null; checkoutReady: boolean; itemCount: number }
-export interface Checkout { id: string; orderRef: string; status: string; total: number; expiresAt: string; snapshot: { lines: CartLine[]; address: Record<string, string>; subtotal: number; promotionDiscount: number; couponDiscount: number; shipping: number; total: number; couponCode?: string | null } }
+export interface Checkout { id: string; orderRef: string; status: string; total: number; expiresAt: string; snapshot: { lines: CartLine[]; address: Record<string, string>; subtotal: number; promotionDiscount: number; couponDiscount: number; shipping: number; total: number; couponCode?: string | null; delivery?: DeliveryEstimate | null } }
 
 export const cartApi = {
   get: () => d(api.get<Cart>('/api/customer/cart')),

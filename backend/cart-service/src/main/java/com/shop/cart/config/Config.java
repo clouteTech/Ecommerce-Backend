@@ -21,6 +21,7 @@ public class Config {
     @Bean(name = "catalogClient") InternalClient catalogClient(AppProps p) { return new InternalClient("Catalogue service", p.catalogUrl(), p.internalApiKey()); }
     @Bean(name = "inventoryClient") InternalClient inventoryClient(AppProps p) { return new InternalClient("Inventory service", p.inventoryUrl(), p.internalApiKey()); }
     @Bean(name = "pricingClient") InternalClient pricingClient(AppProps p) { return new InternalClient("Pricing service", p.pricingUrl(), p.internalApiKey()); }
+    @Bean(name = "shippingClient") InternalClient shippingClient(AppProps p) { return new InternalClient("Shipping service", p.shippingUrl(), p.internalApiKey()); }
     @Bean(name = "customerClient") InternalClient customerClient(AppProps p) { return new InternalClient("Customer service", p.customerUrl(), p.internalApiKey()); }
 
     @Bean

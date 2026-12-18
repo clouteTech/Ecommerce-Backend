@@ -175,7 +175,7 @@ spring:
             - id: shipping-service
               uri: ${SHIPPING_URL:http://localhost:8112}
               predicates:
-                - Path=/api/track/**,/api/seller/shipments/**,/api/seller/shipments,/api/customer/shipments/**,/api/customer/shipments,/api/admin/shipments/**,/api/admin/shipments
+                - Path=/api/track/**,/api/seller/shipments/**,/api/seller/shipments,/api/customer/shipments/**,/api/customer/shipments,/api/admin/shipments/**,/api/admin/shipments,/api/shipping/**,/api/admin/shipping/**
               filters:
                 - name: RequestRateLimiter
                   args:

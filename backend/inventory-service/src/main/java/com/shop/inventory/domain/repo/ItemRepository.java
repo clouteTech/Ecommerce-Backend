@@ -17,6 +17,7 @@ public interface ItemRepository extends JpaRepository<Item, UUID> {
     Optional<Item> findBySkuAndWarehouseCode(String sku, String warehouseCode);
     List<Item> findBySkuInOrderBySkuAscWarehouseCodeAsc(Collection<String> skus);
     List<Item> findBySellerId(UUID sellerId);
+    List<Item> findByProductIdOrderBySkuAscWarehouseCodeAsc(String productId);
 
     /** Seller (or all when sellerId is null) filtered list. '' means no filter. */
     @Query("select i from InventoryItem i where (:seller is null or i.sellerId = :seller) and (:q = '' or lower(i.sku) like lower(concat('%', :q, '%')) or lower(i.productId) like lower(concat('%', :q, '%')))"

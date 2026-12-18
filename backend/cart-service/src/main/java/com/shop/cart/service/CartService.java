@@ -27,14 +27,14 @@ import java.util.*;
 @Service
 public class CartService {
     private static final Logger log = LoggerFactory.getLogger(CartService.class);
-    private final com.shop.common.client.ConfigLookup config;
+    private final com.shop.common.client.ConfigLookup config; private final DeliveryCheck delivery;
     private final CartRepository carts; private final ItemRepository items; private final CheckoutRepository checkouts;
     private final InternalClient authz, catalog, inventory, pricing, customer; private final AppProps props; private final ObjectMapper json; private final StringRedisTemplate redis;
 
     public CartService(CartRepository carts, ItemRepository items, CheckoutRepository checkouts, @Qualifier("authzClient") InternalClient authz, @Qualifier("catalogClient") InternalClient catalog,
                        @Qualifier("inventoryClient") InternalClient inventory, @Qualifier("pricingClient") InternalClient pricing, @Qualifier("customerClient") InternalClient customer,
-                       AppProps props, ObjectMapper json, StringRedisTemplate redis, com.shop.common.client.ConfigLookup config) {
-        this.config = config;
+                       AppProps props, ObjectMapper json, StringRedisTemplate redis, com.shop.common.client.ConfigLookup config, DeliveryCheck delivery) {
+        this.config = config; this.delivery = delivery;
         this.carts = carts; this.items = items; this.checkouts = checkouts; this.authz = authz; this.catalog = catalog; this.inventory = inventory; this.pricing = pricing; this.customer = customer; this.props = props; this.json = json; this.redis = redis;
     }
 
@@ -240,17 +240,48 @@ public class CartService {
         try { address = customer.get("/api/internal/customer/" + u.userId() + "/addresses/" + addressId, Map.class); } catch (ApiException e) { throw ApiException.badRequest("ADDRESS_INVALID", "Choose one of your saved delivery addresses"); }
         checkouts.findByCartIdAndStatus(cart.getId(), "OPEN").ifPresent(old -> cancelSession(old, "Replaced by a new checkout"));
         String orderRef = "ORD-" + java.time.LocalDate.now().toString().replace("-", "") + "-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-        List<Map<String, Object>> reserve = v.lines().stream().map(l -> Map.<String, Object>of("sku", l.sku(), "quantity", l.quantity())).toList();
-        try { inventory.post("/api/internal/inventory/reserve", Map.of("orderRef", orderRef, "lines", reserve, "ttlMinutes", props.checkoutTtlMinutes()), Object.class); }
-        catch (ApiException e) { if ("INSUFFICIENT_STOCK".equals(e.code())) throw ApiException.conflict("INSUFFICIENT_STOCK", e.getMessage()); throw e; }
+        // delivery: the pincode must be real and serviceable before any stock is held; the plan lists the nearest warehouses first
+        String pincode = String.valueOf(address.get("postalCode"));
+        List<Map<String, Object>> wanted = v.lines().stream().map(l -> Map.<String, Object>of("sku", l.sku(), "quantity", l.quantity())).toList();
+        DeliveryCheck.Plan plan = delivery.plan(pincode, wanted);
+        List<Map<String, Object>> reserve = v.lines().stream().map(l -> {
+            Map<String, Object> m = new LinkedHashMap<>(); m.put("sku", l.sku()); m.put("quantity", l.quantity());
+            List<String> w = plan.preferredWarehouses().get(l.sku().toUpperCase()); if (w != null && !w.isEmpty()) m.put("warehouses", w);
+            return m; }).toList();
+        List<?> reserved;
+        try { reserved = inventory.post("/api/internal/inventory/reserve", Map.of("orderRef", orderRef, "lines", reserve, "ttlMinutes", props.checkoutTtlMinutes()), List.class); }
+        catch (ApiException e) {
+            if ("INSUFFICIENT_STOCK".equals(e.code())) throw ApiException.conflict("INSUFFICIENT_STOCK", e.getMessage());
+            // a timeout does not mean nothing was reserved: inventory may still commit this orderRef, so release it now
+            // (the release is idempotent; inventory's expiry job remains the backstop if the reserve commits after this)
+            release(orderRef); throw e;
+        }
+        // final estimate for the warehouses actually reserved (a concurrent checkout may have taken the nearest one), stored as the order's snapshot
+        Object deliveryEstimate;
+        try { deliveryEstimate = delivery.quote(orderRef, u.userId(), pincode, allocations(reserved, v.lines())); }
+        catch (ApiException e) { release(orderRef); throw e; }
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("userId", u.userId()); snap.put("orderRef", orderRef); snap.put("couponCode", v.couponCode()); snap.put("address", address);
+        if (deliveryEstimate != null) snap.put("delivery", deliveryEstimate);
         snap.put("lines", v.lines()); snap.put("subtotal", v.subtotal()); snap.put("promotionDiscount", v.promotionDiscount()); snap.put("couponDiscount", v.couponDiscount()); snap.put("shipping", v.shipping()); snap.put("total", v.total());
         Checkout k = new Checkout(); k.setId(UUID.randomUUID()); k.setCartId(cart.getId()); k.setUserId(u.userId()); k.setOrderRef(orderRef); k.setIdempotencyKey(key); k.setTotal(v.total());
         k.setExpiresAt(Instant.now().plus(props.checkoutTtlMinutes(), ChronoUnit.MINUTES));
         try { k.setSnapshot(json.writeValueAsString(snap)); checkouts.saveAndFlush(k); }
         catch (Exception e) { release(orderRef); if (e instanceof DataIntegrityViolationException) throw ApiException.conflict("CHECKOUT_IN_PROGRESS", "A checkout for this cart already exists"); throw new IllegalStateException(e); }
         return co(k);
+    }
+
+    /** sku + quantity + warehouse of each reservation (inventory-service reports the warehouse it reserved from). */
+    static List<Map<String, Object>> allocations(List<?> reserved, List<LineView> lines) {
+        Map<String, Integer> qty = new HashMap<>(); for (LineView l : lines) qty.merge(l.sku().toUpperCase(), l.quantity(), Integer::sum);
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (reserved == null) return out;
+        for (Object o : reserved) {
+            if (!(o instanceof Map<?, ?> r) || r.get("sku") == null || r.get("warehouseCode") == null) return List.of();   // older inventory-service: no warehouse info
+            String sku = String.valueOf(r.get("sku")).toUpperCase();
+            out.add(Map.of("sku", sku, "quantity", r.get("quantity") instanceof Number n ? n.intValue() : qty.getOrDefault(sku, 1), "warehouseCode", String.valueOf(r.get("warehouseCode"))));
+        }
+        return out;
     }
 
     void release(String orderRef) { try { inventory.post("/api/internal/inventory/release", Map.of("orderRef", orderRef), Object.class); } catch (RuntimeException e) { log.error("Could not release stock for {}: {}", orderRef, e.getMessage()); } }

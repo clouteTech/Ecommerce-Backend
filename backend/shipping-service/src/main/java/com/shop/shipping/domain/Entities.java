@@ -29,6 +29,7 @@ public final class Entities {
         @Column(name = "created_at") private Instant createdAt; @Column(name = "updated_at") private Instant updatedAt;
         @Column(name = "shipping_cost") private BigDecimal shippingCost; @Column(name = "estimated_delivery") private LocalDate estimatedDelivery; @Column(name = "delivered_at") private Instant deliveredAt;
         @Column(name = "order_number") private String orderNumber; @Version private int version;
+        @Column(name = "delivery_estimate_id") private UUID deliveryEstimateId; @Column(name = "estimated_delivery_start") private LocalDate estimatedDeliveryStart;   // snapshot promised at checkout (V3)
         @PrePersist void onCreate() { createdAt = updatedAt = Instant.now(); }
         @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
     }

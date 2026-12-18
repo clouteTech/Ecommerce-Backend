@@ -25,8 +25,12 @@ app:
   authz-url: ${AUTHZ_URL:http://localhost:8102}
   seller-url: ${SELLER_URL:http://localhost:8104}
   catalog-url: ${CATALOG_URL:http://localhost:8105}
+  shipping-url: ${SHIPPING_URL:http://localhost:8112}   # pincode directory used to verify warehouse locations
   default-reservation-minutes: 30
   seed-enabled: true
+  warehouse-location:
+    # supplied coordinates must lie within this distance of the pincode centre (large rural pincodes can span ~20 km)
+    max-coordinate-distance-km: ${WAREHOUSE_MAX_COORDINATE_DISTANCE_KM:25}
 
 management:
   endpoints:

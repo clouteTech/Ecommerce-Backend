@@ -17,6 +17,10 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+  servlet:
+    multipart:
+      max-file-size: 64MB      # India Post pincode directory CSV import
+      max-request-size: 64MB
 
 app:
   jwt-secret: ${JWT_SECRET}
@@ -27,6 +31,21 @@ app:
   seller-url: ${SELLER_URL:http://localhost:8104}
   max-delivery-attempts: 3
   seed-enabled: true
+  inventory-url: ${INVENTORY_URL:http://localhost:8106}
+  delivery:
+    zone-id: Asia/Kolkata
+    default-cutoff: "14:00"           # used when a warehouse has no cut-off of its own
+    saturday-is-business-day: true     # Sundays and delivery_holiday_calendar dates are never business days
+    quote-expiry-hours: 24
+    distance-provider: haversine       # straight-line; implement DistanceCalculationService for road distance
+    geocoding:
+      provider: ${GEOCODING_PROVIDER:nominatim}   # nominatim | none (pincode_directory only, e.g. after an India Post import)
+      base-url: ${GEOCODING_BASE_URL:https://nominatim.openstreetmap.org}
+      user-agent: ${GEOCODING_USER_AGENT:shop-delivery-estimator/1.0}
+      min-interval-ms: 1100            # Nominatim policy: max 1 request/second
+      max-wait-ms: 3000
+      timeout-ms: 4000
+      negative-cache-days: 7
 
 management:
   endpoints:

@@ -25,15 +25,18 @@ import java.util.stream.Collectors;
 public class InventoryService {
     private static final Logger log = LoggerFactory.getLogger(InventoryService.class);
     private final ItemRepository items; private final MovementRepository movements; private final ReservationRepository reservations;
-    private final Downstream down; private final AppProps props; private final JdbcTemplate jdbc;
+    private final Downstream down; private final AppProps props; private final JdbcTemplate jdbc; private final WarehouseLocationService locations;
 
-    public InventoryService(ItemRepository items, MovementRepository movements, ReservationRepository reservations, Downstream down, AppProps props, JdbcTemplate jdbc) {
-        this.items = items; this.movements = movements; this.reservations = reservations; this.down = down; this.props = props; this.jdbc = jdbc;
+    public InventoryService(ItemRepository items, MovementRepository movements, ReservationRepository reservations, Downstream down, AppProps props, JdbcTemplate jdbc, WarehouseLocationService locations) {
+        this.locations = locations; this.items = items; this.movements = movements; this.reservations = reservations; this.down = down; this.props = props; this.jdbc = jdbc;
     }
 
     public record ItemView(UUID id, UUID sellerId, String productId, String sku, String warehouseCode, int onHand, int reserved, int available, int lowStockThreshold, boolean lowStock, Instant updatedAt) {}
     public record PageResult<T>(List<T> items, int page, int size, long total, int totalPages) {}
-    public record Line(String sku, int quantity) {}
+    /** preferredWarehouses: optional order in which warehouses are tried (nearest first); null or empty keeps the most-stock-first rule. */
+    public record Line(String sku, int quantity, List<String> preferredWarehouses) {
+        public Line(String sku, int quantity) { this(sku, quantity, null); }
+    }
     public record Availability(int available, boolean inStock) {}
 
     static ItemView view(Item i) { int a = i.available(); return new ItemView(i.getId(), i.getSellerId(), i.getProductId(), i.getSku(), i.getWarehouseCode(), i.getQuantityOnHand(), i.getQuantityReserved(), a, i.getLowStockThreshold(), a <= i.getLowStockThreshold(), i.getUpdatedAt()); }
@@ -68,6 +71,17 @@ public class InventoryService {
     @Transactional
     void outbox(UUID aggregate, String type, String json) { jdbc.update("insert into outbox_events (aggregate_id, event_type, payload) values (?, ?, ?::jsonb)", aggregate, type, json); }
 
+    /**
+     * Raises LowStockDetected (in-app + email to the seller) when available stock first reaches the item's threshold.
+     * Only on the crossing: while stock stays at or below the threshold, further changes raise nothing until it is restocked above it.
+     */
+    void checkLowStock(UUID itemId, int availableBefore, int thresholdBefore) {
+        Item i = items.findById(itemId).orElse(null); if (i == null) return;
+        boolean wasLow = availableBefore <= thresholdBefore, isLow = i.available() <= i.getLowStockThreshold();
+        if (isLow && !wasLow) outbox(i.getId(), "LowStockDetected", "{\"sku\":\"" + i.getSku() + "\",\"warehouse\":\"" + i.getWarehouseCode() + "\",\"available\":" + i.available()
+                + ",\"threshold\":" + i.getLowStockThreshold() + ",\"sellerId\":\"" + i.getSellerId() + "\"}");
+    }
+
     /** Add stock for a SKU the seller owns (creates the stock record on first receipt). */
     @Transactional
     public ItemView receive(AuthUser u, String sku, String warehouse, int qty, String reference) {
@@ -79,7 +93,7 @@ public class InventoryService {
         if (!seller.toString().equals(s.sellerId())) throw ApiException.notFound("SKU_NOT_FOUND", "No product variant has the SKU " + code);
         if ("ARCHIVED".equals(s.productStatus())) throw ApiException.conflict("PRODUCT_ARCHIVED", "Archived products cannot receive stock");
         Item item = items.findBySkuAndWarehouseCode(code, wh).orElse(null);
-        if (item == null) { item = new Item(); item.setId(UUID.randomUUID()); item.setSellerId(seller); item.setProductId(s.productId()); item.setSku(code); item.setWarehouseCode(wh); item = items.saveAndFlush(item); }
+        if (item == null) { locations.ensureRegistered(wh); item = new Item(); item.setId(UUID.randomUUID()); item.setSellerId(seller); item.setProductId(s.productId()); item.setSku(code); item.setWarehouseCode(wh); item = items.saveAndFlush(item); }
         else if (!item.getSellerId().equals(seller)) throw ApiException.notFound("SKU_NOT_FOUND", "No product variant has the SKU " + code);
         if (items.adjust(item.getId(), qty) != 1) throw ApiException.conflict("ADJUST_FAILED", "Stock could not be updated");
         move(item.getId(), "RECEIPT", qty, reference == null || reference.isBlank() ? "Stock received" : reference.trim());
@@ -93,16 +107,18 @@ public class InventoryService {
         if (delta == 0) throw ApiException.badRequest("ZERO_ADJUSTMENT", "The adjustment must not be zero");
         if (items.adjust(item.getId(), delta) != 1) throw ApiException.conflict("BELOW_RESERVED", "Stock cannot go below the quantity already reserved for orders (" + item.getQuantityReserved() + ")");
         move(item.getId(), "ADJUSTMENT", delta, reason);
-        Item fresh = items.findById(itemId).orElseThrow();
-        if (fresh.available() <= fresh.getLowStockThreshold()) outbox(fresh.getId(), "LowStockDetected", "{\"sku\":\"" + fresh.getSku() + "\",\"available\":" + fresh.available() + ",\"sellerId\":\"" + fresh.getSellerId() + "\"}");
-        return view(fresh);
+        checkLowStock(itemId, item.available(), item.getLowStockThreshold());
+        return view(items.findById(itemId).orElseThrow());
     }
 
     @Transactional
     public ItemView setThreshold(AuthUser u, UUID itemId, int threshold) {
         UUID seller = sellerId(u);
         Item item = items.findById(itemId).filter(i -> i.getSellerId().equals(seller)).orElseThrow(() -> ApiException.notFound("ITEM_NOT_FOUND", "Stock record not found"));
-        item.setLowStockThreshold(threshold); return view(items.save(item));
+        int availableBefore = item.available(), thresholdBefore = item.getLowStockThreshold();
+        item.setLowStockThreshold(threshold); items.saveAndFlush(item);
+        checkLowStock(itemId, availableBefore, thresholdBefore); // e.g. 50 in stock and the threshold raised to 50 -> alert now
+        return view(items.findById(itemId).orElseThrow());
     }
 
     public PageResult<Map<String, Object>> movementsOf(UUID seller, UUID itemId, String type, int page, int size) {
@@ -136,23 +152,44 @@ public class InventoryService {
     public List<Map<String, Object>> reserve(String orderRef, List<Line> lines, Integer ttlMinutes) {
         if (lines == null || lines.isEmpty()) throw ApiException.badRequest("NO_LINES", "Nothing to reserve");
         List<Reservation> existing = reservations.findByOrderRef(orderRef);
-        if (!existing.isEmpty()) return existing.stream().map(this::res).toList();
-        Map<String, Integer> merged = new TreeMap<>(); for (Line l : lines) { if (l.quantity() <= 0) throw ApiException.badRequest("INVALID_QUANTITY", "Quantities must be positive"); merged.merge(l.sku().trim().toUpperCase(), l.quantity(), Integer::sum); }
+        if (!existing.isEmpty()) { Map<UUID, Item> held = items.findAllById(existing.stream().map(Reservation::getItemId).toList()).stream().collect(Collectors.toMap(Item::getId, i -> i)); return existing.stream().map(r -> res(r, held.get(r.getItemId()))).toList(); }
+        Map<String, Integer> merged = new TreeMap<>(); Map<String, List<String>> prefs = new HashMap<>();
+        for (Line l : lines) {
+            if (l.quantity() <= 0) throw ApiException.badRequest("INVALID_QUANTITY", "Quantities must be positive");
+            String sku = l.sku().trim().toUpperCase(); merged.merge(sku, l.quantity(), Integer::sum);
+            if (l.preferredWarehouses() != null && !l.preferredWarehouses().isEmpty()) prefs.putIfAbsent(sku, l.preferredWarehouses().stream().map(w -> w.trim().toUpperCase()).toList());
+        }
         Instant exp = Instant.now().plus(ttlMinutes == null ? props.defaultReservationMinutes() : ttlMinutes, ChronoUnit.MINUTES);
         List<Map<String, Object>> out = new ArrayList<>(); List<String> short_ = new ArrayList<>();
         for (var e : merged.entrySet()) { // sorted SKUs: deterministic lock order prevents deadlocks between concurrent checkouts
-            List<Item> cands = items.findBySkuInOrderBySkuAscWarehouseCodeAsc(List.of(e.getKey())).stream().sorted(Comparator.comparingInt(Item::available).reversed()).toList();
+            List<Item> cands = candidates(items.findBySkuInOrderBySkuAscWarehouseCodeAsc(List.of(e.getKey())), prefs.get(e.getKey()));
             Item hit = null;
             for (Item c : cands) if (items.reserve(c.getId(), e.getValue()) == 1) { hit = c; break; }
             if (hit == null) { short_.add(e.getKey()); continue; }
             Reservation r = new Reservation(); r.setId(UUID.randomUUID()); r.setItemId(hit.getId()); r.setOrderRef(orderRef); r.setQuantity(e.getValue()); r.setExpiresAt(exp); reservations.save(r);
-            move(hit.getId(), "RESERVE", -e.getValue(), orderRef); out.add(res(r));
+            move(hit.getId(), "RESERVE", -e.getValue(), orderRef); out.add(res(r, hit));
+            checkLowStock(hit.getId(), hit.available(), hit.getLowStockThreshold()); // customer orders lower available stock here
         }
         if (!short_.isEmpty()) throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "INSUFFICIENT_STOCK", "Not enough stock for: " + String.join(", ", short_)); // rolls the whole transaction back
         return out;
     }
 
-    Map<String, Object> res(Reservation r) { Map<String, Object> m = new LinkedHashMap<>(); m.put("reservationId", r.getId()); m.put("itemId", r.getItemId()); m.put("orderRef", r.getOrderRef()); m.put("quantity", r.getQuantity()); m.put("status", r.getStatus()); m.put("expiresAt", r.getExpiresAt()); return m; }
+    /**
+     * Order in which warehouses are tried for one SKU: the caller's preference first (nearest first, as planned by shipping-service), then every other
+     * warehouse with the most free stock first. Each attempt is a guarded UPDATE, so when a concurrent checkout empties the nearest warehouse the
+     * next one is used instead of failing, and stock can never be oversold.
+     */
+    static List<Item> candidates(List<Item> all, List<String> preferred) {
+        List<Item> byStock = all.stream().sorted(Comparator.comparingInt(Item::available).reversed()).toList();
+        if (preferred == null || preferred.isEmpty()) return byStock;
+        List<Item> out = new ArrayList<>();
+        for (String code : preferred) byStock.stream().filter(i -> i.getWarehouseCode().equalsIgnoreCase(code) && !out.contains(i)).findFirst().ifPresent(out::add);
+        for (Item i : byStock) if (!out.contains(i)) out.add(i);
+        return out;
+    }
+
+    Map<String, Object> res(Reservation r, Item item) { Map<String, Object> m = new LinkedHashMap<>(); m.put("reservationId", r.getId()); m.put("itemId", r.getItemId());
+        if (item != null) { m.put("sku", item.getSku()); m.put("warehouseCode", item.getWarehouseCode()); } m.put("orderRef", r.getOrderRef()); m.put("quantity", r.getQuantity()); m.put("status", r.getStatus()); m.put("expiresAt", r.getExpiresAt()); return m; }
 
     /** Payment succeeded: keep the stock held without an expiry. */
     @Transactional

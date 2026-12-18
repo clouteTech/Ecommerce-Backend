@@ -12,6 +12,7 @@ import { toApiError } from '../../services/apiClient'
 import { Summary } from './CartPages'
 import { ShipmentsForOrder } from '../orders/ShippingPages'
 import { ReturnRequestModal } from '../orders/ReturnPages'
+import { OrderDeliveryDetails, PromisedDelivery } from '../delivery/DeliveryEstimate'
 
 export const orderTone = (s: string) => (s === 'DELIVERED' || s === 'CONFIRMED' || s === 'PAID' ? 'green' : s === 'CANCELLED' || s === 'FAILED' ? 'red' : s === 'PENDING_PAYMENT' || s === 'PENDING' || s === 'PROCESSING' || s === 'COD_DUE' ? 'amber' : 'indigo') as 'green' | 'red' | 'amber' | 'indigo'
 export const label = (s: string) => s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())
@@ -41,6 +42,7 @@ export function PaymentPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-4">
           <Card title="Deliver to"><p className="text-sm">{addr.recipientName} · {addr.phone}<br />{addr.line1}{addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.state} {addr.postalCode}</p></Card>
+          <PromisedDelivery e={s.delivery} titles={Object.fromEntries(s.lines.map((l) => [l.sku, l.productTitle]))} />
           {!orderId ? (
             <Card title="Payment method">
               <div role="radiogroup" aria-label="Payment method" className="space-y-2 text-sm">
@@ -116,6 +118,7 @@ export function OrderPage() {
       {o.status === 'PENDING_PAYMENT' && <div className="mb-4"><Alert kind="info">Waiting for payment. <button className="underline" onClick={() => nav(`/checkout/${o.checkoutId}`)}>Open payment page</button></Alert></div>}
       {o.cancelReason && <div className="mb-4"><Alert>Cancelled: {o.cancelReason}{o.paymentStatus === 'REFUNDED' ? ' Your payment has been refunded.' : ''}</Alert></div>}
       <OrderDetails v={v} />
+      {o.status !== 'CANCELLED' && <div className="mt-4"><OrderDeliveryDetails orderId={o.id} titles={Object.fromEntries(v.items.map((i) => [i.sku, i.title]))} showShipments={false} /></div>}
       <div className="mt-4"><ShipmentsForOrder orderId={o.id} /></div>
       <div className="mt-4"><Card title="Order tracking"><OrderTimeline v={v} /></Card></div>
       {v.fulfilments.some((f) => f.fulfilment.status === 'DELIVERED') && <div className="mt-4"><Button variant="secondary" onClick={() => setReturning(true)}>Return items</Button></div>}

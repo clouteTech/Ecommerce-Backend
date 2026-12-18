@@ -14,6 +14,7 @@ import { Banners } from '../content/ContentPages'
 import { guestCart } from '../../services/guestApi'
 import { useToast } from '../../components/feedback'
 import { ReviewsSection, Stars } from './Reviews'
+import { ProductDeliveryCheck } from '../delivery/DeliveryEstimate'
 import { useAppSelector } from '../../store'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toApiError } from '../../services/apiClient'
@@ -146,6 +147,7 @@ export function ProductPage() {
           {Object.keys(p.attributes).length > 0 && <div className="flex flex-wrap gap-2">{Object.entries(p.attributes).map(([k, v]) => <Badge key={k} tone="indigo">{k}: {v}</Badge>)}</div>}
           {isCustomer && <Button variant="secondary" aria-pressed={wl.data?.includes(id)} loading={toggleWish.isPending} onClick={() => toggleWish.mutate(!!wl.data?.includes(id))}>{wl.data?.includes(id) ? '♥ Saved to wishlist' : '♡ Save to wishlist'}</Button>}
           {!me && <p className="text-sm text-slate-500"><Link to="/login" className="text-indigo-600 hover:underline">Sign in</Link> to save products and order.</p>}
+          {selected && (me?.userType === 'CUSTOMER' || !me) && <ProductDeliveryCheck productId={p.id} sku={selected.variant.sku} />}
           {selected && (me?.userType === 'CUSTOMER' || !me) && (
             <div className="flex flex-wrap gap-2">
               <Button disabled={stock.data ? !stock.data[selected.variant.sku]?.inStock : false} loading={addToCart.isPending || addAsGuest.isPending} onClick={() => { if (!me) addAsGuest.mutate(selected.variant.sku); else addToCart.mutate(selected.variant.sku) }}>Add to cart</Button>

@@ -33,11 +33,15 @@ app:
   inventory-url: ${INVENTORY_URL:http://localhost:8106}
   pricing-url: ${PRICING_URL:http://localhost:8119}
   customer-url: ${CUSTOMER_URL:http://localhost:8108}
+  shipping-url: ${SHIPPING_URL:http://localhost:8112}
   cart-ttl-days: 30
   checkout-ttl-minutes: 30
   max-qty-per-sku: 10
   free-shipping-threshold: 999.00
   shipping-fee-per-seller: 49.00
+  delivery-check:
+    enabled: true        # validate pincode serviceability, reserve from the nearest warehouse and snapshot the delivery estimate at checkout
+    fail-closed: false   # true = refuse checkout while shipping-service cannot answer; false = continue without a promised date
 
 management:
   endpoints:

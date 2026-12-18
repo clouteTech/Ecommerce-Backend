@@ -20,6 +20,8 @@ public class SecurityConfig {
     @Bean JwtService jwtService(AppProps p) { return new JwtService(p.jwtSecret(), p.accessTtlSeconds()); }
     @Bean(name = "authzClient") InternalClient authzClient(AppProps p) { return new InternalClient("Authorization service", p.authzUrl(), p.internalApiKey()); }
     @Bean(name = "sellerClient") InternalClient sellerClient(AppProps p) { return new InternalClient("Seller service", p.sellerUrl(), p.internalApiKey()); }
+    @Bean @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean java.time.Clock clock() { return java.time.Clock.systemUTC(); }
+    @Bean(name = "shippingClient") InternalClient shippingClient(AppProps p) { return new InternalClient("Shipping service", p.shippingUrl(), p.internalApiKey()); }
     @Bean(name = "catalogClient") InternalClient catalogClient(AppProps p) { return new InternalClient("Catalogue service", p.catalogUrl(), p.internalApiKey()); }
 
     @Bean

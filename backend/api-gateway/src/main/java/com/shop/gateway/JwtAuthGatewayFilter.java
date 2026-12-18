@@ -55,12 +55,18 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
         if (path.equals("/api/guest/cart") || path.startsWith("/api/guest/cart/")) return true; // signed-out visitor cart (guest session checked by cart-service)
         if (HttpMethod.GET.equals(method) && path.equals("/api/config/public")) return true;
         if (HttpMethod.GET.equals(method) && path.startsWith("/api/track/")) return true; // public parcel tracking by tracking number
+        if (HttpMethod.POST.equals(method) && isPublicDeliveryEstimate(path)) return true; // pincode check and delivery estimates for guests (read-only)
         if (HttpMethod.POST.equals(method) && path.equals("/api/payments/webhook")) return true; // signed by the payment provider, not a user
         if (path.startsWith("/actuator/health") || path.startsWith("/swagger-ui") || path.startsWith("/docs/")
                 || path.startsWith("/v3/api-docs") || path.startsWith("/webjars/")) return true;
         if (HttpMethod.OPTIONS.equals(method)) return true;
         boolean read = HttpMethod.GET.equals(method) || HttpMethod.HEAD.equals(method);
         return read && (path.startsWith("/api/catalog/") || path.startsWith("/api/search"));
+    }
+
+    /** /api/shipping/serviceability, /api/shipping/estimate and /api/shipping/products/{productId}/delivery-estimate; order endpoints stay protected. */
+    static boolean isPublicDeliveryEstimate(String path) {
+        return path.equals("/api/shipping/serviceability") || path.equals("/api/shipping/estimate") || path.matches("^/api/shipping/products/[A-Za-z0-9-]{1,60}/delivery-estimate$");
     }
 
     @Override

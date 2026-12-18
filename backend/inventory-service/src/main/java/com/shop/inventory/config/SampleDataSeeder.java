@@ -14,8 +14,8 @@ import java.util.UUID;
 @Component
 public class SampleDataSeeder implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(SampleDataSeeder.class);
-    private final ItemRepository items; private final MovementRepository movements; private final AppProps props;
-    public SampleDataSeeder(ItemRepository items, MovementRepository movements, AppProps props) { this.items = items; this.movements = movements; this.props = props; }
+    private final ItemRepository items; private final MovementRepository movements; private final AppProps props; private final WarehouseLocationRepository warehouses;
+    public SampleDataSeeder(ItemRepository items, MovementRepository movements, AppProps props, WarehouseLocationRepository warehouses) { this.items = items; this.movements = movements; this.props = props; this.warehouses = warehouses; }
 
     private static final UUID SELL001 = UUID.fromString("00000000-0000-0000-0011-000000000001");
     private static final Object[][] DATA = {
@@ -27,6 +27,7 @@ public class SampleDataSeeder implements ApplicationRunner {
         if (!props.seedEnabled() || items.count() > 0) return;
         for (Object[] d : DATA) {
             Item i = new Item(); i.setId(UUID.nameUUIDFromBytes(("item-" + d[1]).getBytes())); i.setSellerId(SELL001); i.setProductId(String.format("00000000-0000-0000-0012-%012d", (Integer) d[0]));
+            warehouses.registerIfAbsent((String) d[2]);   // code only: a location is entered by an administrator, never invented
             i.setSku((String) d[1]); i.setWarehouseCode((String) d[2]); i.setQuantityOnHand((Integer) d[3]); i.setLowStockThreshold((Integer) d[4]); items.save(i);
             if ((Integer) d[3] > 0) { Movement m = new Movement(); m.setId(UUID.randomUUID()); m.setItemId(i.getId()); m.setMovementType("RECEIPT"); m.setQuantity((Integer) d[3]); m.setReference("Opening stock"); movements.save(m); }
         }

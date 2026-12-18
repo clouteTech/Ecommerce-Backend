@@ -30,7 +30,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorBody> api(ApiException e) {
-        return body(e.status(), e.code(), e.getMessage(), null);
+        return body(e.status(), e.code(), e.getMessage(), e.fieldErrors());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

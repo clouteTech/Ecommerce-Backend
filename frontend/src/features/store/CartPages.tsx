@@ -12,6 +12,11 @@ import { inr, publicImagePath } from '../../services/catalogApi'
 import { toApiError } from '../../services/apiClient'
 import { AddressModal } from '../customer/CustomerPages'
 import { ConsentGate } from '../consents/ConsentPages'
+import { CartDeliveryEstimates, CheckoutDeliveryEstimate } from '../delivery/DeliveryEstimate'
+import type { DeliveryEstimate } from '../../services/shippingApi'
+
+const deliveryItems = (lines: { sku: string; quantity: number }[]) => lines.map((l) => ({ sku: l.sku, quantity: l.quantity }))
+const titlesOf = (lines: { sku: string; productTitle: string }[]) => Object.fromEntries(lines.map((l) => [l.sku, l.productTitle]))
 
 const PROBLEM: Record<string, string> = { UNAVAILABLE: 'No longer available', OUT_OF_STOCK: 'Out of stock', INSUFFICIENT_STOCK: 'Not enough stock', PRICE_CHANGED: 'Price changed' }
 
@@ -74,6 +79,7 @@ export function CartPage() {
             <li><Button variant="secondary" loading={clear.isPending} onClick={() => clear.mutate()}>Clear cart</Button></li>
           </ul>
           <aside className="space-y-4">
+            <CartDeliveryEstimates items={deliveryItems(c.lines)} titles={titlesOf(c.lines)} />
             <Card title="Coupon">
               {c.couponCode ? <div className="flex items-center justify-between text-sm"><span><Badge tone="green">{c.couponCode}</Badge> applied</span><button className="text-red-600 hover:underline" onClick={() => unapply.mutate()}>Remove</button></div> : (
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) apply.mutate() }}>
@@ -96,6 +102,7 @@ export function CheckoutPage() {
   const [sel, setSel] = useState<string>(''); const [adding, setAdding] = useState(false)
   const [key] = useState(() => crypto.randomUUID()) // one key per checkout page: double clicks can never create two checkouts
   const [consentOk, setConsentOk] = useState(false)
+  const [delivery, setDelivery] = useState<DeliveryEstimate | null>(null)
   const chosen = sel || addresses.data?.find((a) => a.defaultAddress)?.id || addresses.data?.[0]?.id || ''
   const go = useMutation({ mutationFn: () => cartApi.checkout(chosen, key), onSuccess: (k) => { qc.invalidateQueries({ queryKey: ['cart'] }); toast('success', 'Stock reserved for you'); nav(`/checkout/${k.id}`) } })
   if (cart.isLoading || addresses.isLoading) return <StoreLayout><Spinner /></StoreLayout>
@@ -118,12 +125,14 @@ export function CheckoutPage() {
             </div>
             <Button variant="secondary" className="mt-3" onClick={() => setAdding(true)}>Add a new address</Button>
           </Card>
+          <CheckoutDeliveryEstimate pincode={addresses.data?.find((a) => a.id === chosen)?.postalCode} items={deliveryItems(c.lines)} titles={titlesOf(c.lines)} onResult={setDelivery} />
           <Card title="2. Review items"><ul className="divide-y text-sm">{c.lines.map((l) => <li key={l.itemId} className="flex justify-between py-2"><span>{l.productTitle} × {l.quantity}</span><span>{inr(l.lineTotal)}</span></li>)}</ul></Card>
         </div>
         <aside><Card title="Order summary"><Summary cart={c} />
+          {delivery?.serviceable === false && <div className="mt-3"><Alert>We cannot deliver to this address's pincode yet. Choose another address.</Alert></div>}
           {go.error && <div className="mt-3"><Alert>{toApiError(go.error).message}</Alert></div>}
           <div className="mt-4"><ConsentGate onReady={setConsentOk} /></div>
-          <Button className="mt-4 w-full" disabled={!chosen || !c.checkoutReady || !consentOk} loading={go.isPending} onClick={() => go.mutate()}>Continue to payment</Button>
+          <Button className="mt-4 w-full" disabled={!chosen || !c.checkoutReady || !consentOk || delivery?.serviceable === false} loading={go.isPending} onClick={() => go.mutate()}>Continue to payment</Button>
           <p className="mt-2 text-xs text-slate-500">We reserve your items for 30 minutes while you pay. Prices and stock are checked again on our servers.</p>
           <Link to="/cart" className="mt-2 inline-block text-sm text-indigo-600 hover:underline">← Back to cart</Link></Card></aside>
       </div>
@@ -162,7 +171,7 @@ export function GuestCartPage() {
               </div>
               <div className="text-right text-sm font-semibold">{inr(l.lineTotal)}</div>
             </li>))}</ul>
-          <aside><Card title="Summary">
+          <aside className="space-y-4"><CartDeliveryEstimates items={deliveryItems(c.lines)} titles={titlesOf(c.lines)} /><Card title="Summary">
             <dl className="space-y-1 text-sm"><div className="flex justify-between"><dt>Items</dt><dd>{c.itemCount}</dd></div><div className="flex justify-between font-bold"><dt>Subtotal</dt><dd data-testid="guest-subtotal">{inr(c.subtotal)}</dd></div></dl>
             <p className="mt-2 text-xs text-slate-500">{c.note}</p>
             <Link to="/login" state={{ from: '/cart' }} className="mt-4 block rounded-lg bg-indigo-600 px-4 py-2 text-center text-sm font-semibold text-white">Sign in to check out</Link>
